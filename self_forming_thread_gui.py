@@ -251,8 +251,14 @@ class App:
         self.spec_text.configure(state="disabled")
 
         ttk.Separator(left).pack(fill=tk.X, pady=10)
-        ttk.Button(left, text="Export STEP...",
-                   command=self._export_step).pack(fill=tk.X)
+        export_row = ttk.Frame(left)
+        export_row.pack(fill=tk.X)
+        ttk.Button(export_row, text="Export STEP...",
+                   command=lambda: self._export_as("step")).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 3))
+        ttk.Button(export_row, text="Export STL...",
+                   command=lambda: self._export_as("stl")).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=3)
+        ttk.Button(export_row, text="Export 3MF...",
+                   command=lambda: self._export_as("3mf")).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(3, 0))
         self.status = ttk.Label(left, text="", foreground="#0a7a0a")
         self.status.pack(anchor="w", pady=(6, 0))
 
@@ -396,7 +402,13 @@ class App:
         self.spec_text.configure(state="disabled")
 
     # -- export ----------------------------------------------------------
-    def _export_step(self):
+    FORMATS = {
+        "step": dict(ext=".step", filetypes=[("STEP files", "*.step *.stp"), ("All files", "*.*")]),
+        "stl":  dict(ext=".stl",  filetypes=[("STL files", "*.stl"), ("All files", "*.*")]),
+        "3mf":  dict(ext=".3mf",  filetypes=[("3MF files", "*.3mf"), ("All files", "*.*")]),
+    }
+
+    def _export_as(self, fmt):
         D = self.D.get()
         try:
             p = compute_params(D, self.tip_clearance.get(), self.valley_undercut.get(),
@@ -405,24 +417,34 @@ class App:
         except ImportError:
             messagebox.showerror(
                 "CadQuery not installed",
-                "STEP export needs CadQuery.\n\nInstall it with:\n"
+                "Export needs CadQuery.\n\nInstall it with:\n"
                 "pip install cadquery --break-system-packages")
             return
         except Exception as e:
             messagebox.showerror("Error building solid", str(e))
             return
 
-        default_name = f"{self.preset_box.get().replace('/', '-')}_self_forming_thread_negative.step" \
-            if self.preset_box.get() not in ("Custom", SEPARATOR) \
-            else f"D{D:.3f}mm_self_forming_thread_negative.step"
+        info = self.FORMATS[fmt]
+        label = self.preset_box.get()
+        base = label.replace('/', '-') if label not in ("Custom", SEPARATOR) else f"D{D:.3f}mm"
+        default_name = f"{base}_self_forming_thread_negative{info['ext']}"
         path = filedialog.asksaveasfilename(
-            defaultextension=".step",
+            defaultextension=info["ext"],
             initialfile=default_name,
-            filetypes=[("STEP files", "*.step *.stp"), ("All files", "*.*")])
+            filetypes=info["filetypes"])
         if not path:
             return
         try:
-            solid.val().exportStep(path)
+            if fmt == "step":
+                solid.val().exportStep(path)
+            elif fmt == "stl":
+                # tolerance/angularTolerance control mesh fineness for the
+                # curved lobe/valley surfaces -- 0.01mm / 0.1deg is plenty
+                # for FDM/resin printing while keeping file size reasonable.
+                solid.val().exportStl(path, tolerance=0.01, angularTolerance=0.1)
+            elif fmt == "3mf":
+                import cadquery as cq
+                cq.exporters.export(solid, path, tolerance=0.01, angularTolerance=0.1)
         except Exception as e:
             messagebox.showerror("Export failed", str(e))
             return
