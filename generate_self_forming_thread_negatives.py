@@ -1,7 +1,16 @@
 import cadquery as cq
 import math
 
-def make_negative(D, tip_clearance=0.1, valley_undercut=0.2,
+# Ratios reverse-engineered from the reference M3 model (tip_clearance=0.1mm,
+# valley_undercut=0.2mm at D=3mm -> 1/30 and 1/15 of D respectively). Using
+# these as *fractions of D* instead of fixed mm values is what makes the
+# groove depth actually scale correctly across sizes; the earlier fixed-mm
+# defaults only happened to look right at M3 (way too aggressive at M1,
+# almost invisible by M12).
+TIP_CLEARANCE_RATIO = 1.0 / 30.0
+VALLEY_UNDERCUT_RATIO = 1.0 / 15.0
+
+def make_negative(D, tip_clearance=None, valley_undercut=None,
                    lead_in_depth=None, length=None):
     """
     Parametric 'self-forming thread' negative (pilot-hole cutting tool)
@@ -13,10 +22,18 @@ def make_negative(D, tip_clearance=0.1, valley_undercut=0.2,
         R_valley = D/2 - valley_undercut    closest approach to axis (engagement zone)
         offset   = R_valley + r_cut         distance of each cutter-circle center from axis
 
+    tip_clearance and valley_undercut default to fixed *fractions of D*
+    (matching the M3 reference exactly), so the groove proportions stay
+    self-similar at every size. Pass explicit mm values to override.
+
     Cross-section = circle(R_main) MINUS three circles(r_cut), centers at
     'offset' from the axis, 120 degrees apart.
     A short plain round lead-in bore (diameter = 2*R_main) sits at the entry.
     """
+    if tip_clearance is None:
+        tip_clearance = D * TIP_CLEARANCE_RATIO
+    if valley_undercut is None:
+        valley_undercut = D * VALLEY_UNDERCUT_RATIO
     if lead_in_depth is None:
         lead_in_depth = D / 3.0
     if length is None:

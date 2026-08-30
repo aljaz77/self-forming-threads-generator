@@ -40,6 +40,14 @@ from mpl_toolkits.mplot3d import Axes3D  # noqa: F401 (registers 3d projection)
 STANDARD_SIZES = [1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0, 3.5, 4.0,
                   5.0, 6.0, 8.0, 10.0, 12.0]
 
+# Ratios reverse-engineered from the reference M3 model (tip_clearance=0.1mm,
+# valley_undercut=0.2mm at D=3mm). Used as fractions of D so groove depth
+# stays proportional across sizes instead of using the same fixed mm value
+# for an M1 and an M12 (which was the bug: way too deep at M1, way too
+# shallow at M12).
+TIP_CLEARANCE_RATIO = 1.0 / 30.0
+VALLEY_UNDERCUT_RATIO = 1.0 / 15.0
+
 
 # ---------------------------------------------------------------------------
 # Pure geometry helpers (no GUI, no CAD kernel needed) -- used for the preview
@@ -185,7 +193,7 @@ class App:
         preset.bind("<<ComboboxSelected>>", self._on_preset)
         self.preset_box = preset
 
-        ttk.Checkbutton(left, text="Auto lead-in (D/3) && length (5xD)",
+        ttk.Checkbutton(left, text="Auto-scale clearances, lead-in && length with D",
                          variable=self.link_defaults,
                          command=self._apply_linked_defaults).pack(anchor="w", pady=(0, 10))
 
@@ -193,6 +201,11 @@ class App:
                      on_change=self._on_D_change)
         self._slider(left, "Tip clearance (mm)", self.tip_clearance, 0.0, 0.5, 0.01)
         self._slider(left, "Valley undercut (mm)", self.valley_undercut, 0.0, 1.0, 0.01)
+        ttk.Label(left, text="(clearance sliders above auto-scale with D "
+                              "while the box above is checked; drag one "
+                              "manually to override for the current size)",
+                   font=("", 8), foreground="#666666",
+                   wraplength=260, justify="left").pack(anchor="w", pady=(0, 6))
         self._slider(left, "Lead-in depth (mm)", self.lead_in_depth, 0.0, 10.0, 0.05)
         self._slider(left, "Total length (mm)", self.length, 1.0, 100.0, 0.5)
 
@@ -255,6 +268,8 @@ class App:
     def _apply_linked_defaults(self):
         if self.link_defaults.get():
             D = self.D.get()
+            self.tip_clearance.set(round(D * TIP_CLEARANCE_RATIO, 4))
+            self.valley_undercut.set(round(D * VALLEY_UNDERCUT_RATIO, 4))
             self.lead_in_depth.set(round(D / 3.0, 3))
             self.length.set(round(5.0 * D, 3))
         self._redraw()
