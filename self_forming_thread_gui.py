@@ -37,8 +37,43 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401 (registers 3d projection)
 
-STANDARD_SIZES = [1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0, 3.5, 4.0,
-                  5.0, 6.0, 8.0, 10.0, 12.0]
+INCH_TO_MM = 25.4
+
+# Standard ISO metric coarse-thread major diameters (fills in gaps like M7,
+# M9, M11, M14... vs just the "common" subset).
+METRIC_SIZES = [
+    ("M1", 1.0), ("M1.1", 1.1), ("M1.2", 1.2), ("M1.4", 1.4), ("M1.6", 1.6),
+    ("M1.8", 1.8), ("M2", 2.0), ("M2.2", 2.2), ("M2.5", 2.5), ("M3", 3.0),
+    ("M3.5", 3.5), ("M4", 4.0), ("M4.5", 4.5), ("M5", 5.0), ("M6", 6.0),
+    ("M7", 7.0), ("M8", 8.0), ("M9", 9.0), ("M10", 10.0), ("M11", 11.0),
+    ("M12", 12.0), ("M14", 14.0), ("M16", 16.0), ("M18", 18.0), ("M20", 20.0),
+]
+
+# Standard Unified Thread Standard (UTS/UNC-UNF, "imperial") major diameters.
+# NOTE: this tool's geometry only depends on major diameter D, not thread
+# pitch/TPI -- so e.g. "#10-24 UNC" and "#10-32 UNF" share the same major
+# diameter and would produce an IDENTICAL negative. Each entry is labeled
+# with its common UNC (coarse) designation; the D value is what drives it.
+IMPERIAL_SIZES = [
+    ("#0-80", 0.0600 * INCH_TO_MM),
+    ("#2-56", 0.0860 * INCH_TO_MM),
+    ("#4-40", 0.1120 * INCH_TO_MM),
+    ("#6-32", 0.1380 * INCH_TO_MM),
+    ("#8-32", 0.1640 * INCH_TO_MM),
+    ("#10-24", 0.1900 * INCH_TO_MM),
+    ("1/4-20", 0.2500 * INCH_TO_MM),
+    ("5/16-18", 0.3125 * INCH_TO_MM),
+    ("3/8-16", 0.3750 * INCH_TO_MM),
+    ("7/16-14", 0.4375 * INCH_TO_MM),
+    ("1/2-13", 0.5000 * INCH_TO_MM),
+]
+
+# Ordered (label, D) list used to populate the preset dropdown, with a
+# "----" separator between the metric and imperial groups (selecting the
+# separator is a no-op -- see _on_preset).
+SEPARATOR = "---- inch (UTS) ----"
+PRESET_LIST = METRIC_SIZES + [(SEPARATOR, None)] + IMPERIAL_SIZES
+PRESET_LOOKUP = {label: D for label, D in PRESET_LIST if D is not None}
 
 # Ratios reverse-engineered from the reference M3 model (tip_clearance=0.1mm,
 # valley_undercut=0.2mm at D=3mm). Used as fractions of D so groove depth
@@ -187,8 +222,8 @@ class App:
         ttk.Label(left, text="Preset size", font=("", 11, "bold")).pack(anchor="w")
         preset = ttk.Combobox(
             left, state="readonly",
-            values=[f"M{s:g}" for s in STANDARD_SIZES] + ["Custom"])
-        preset.current(STANDARD_SIZES.index(3.0))
+            values=[label for label, _ in PRESET_LIST] + ["Custom"])
+        preset.current([label for label, _ in PRESET_LIST].index("M3"))
         preset.pack(fill=tk.X, pady=(0, 10))
         preset.bind("<<ComboboxSelected>>", self._on_preset)
         self.preset_box = preset
@@ -253,9 +288,9 @@ class App:
     # -- event handlers -------------------------------------------------
     def _on_preset(self, _evt=None):
         val = self.preset_box.get()
-        if val == "Custom":
+        if val == "Custom" or val == SEPARATOR:
             return
-        D = float(val[1:])
+        D = PRESET_LOOKUP[val]
         self.D.set(D)
         self._apply_linked_defaults()
         self._redraw()
@@ -306,7 +341,9 @@ class App:
         m = p["R_main"] * 1.3
         self.ax2d.set_xlim(-m, m)
         self.ax2d.set_ylim(-m, m)
-        self.ax2d.set_title(f"Thread-forming cross-section (M{D:g})")
+        label = self.preset_box.get()
+        title_tag = label if label not in ("Custom", SEPARATOR) else f"D={D:g}mm"
+        self.ax2d.set_title(f"Thread-forming cross-section ({title_tag})")
 
         # 3D preview
         self.ax3d.clear()
@@ -375,7 +412,9 @@ class App:
             messagebox.showerror("Error building solid", str(e))
             return
 
-        default_name = f"M{D:g}_self_forming_thread_negative.step"
+        default_name = f"{self.preset_box.get().replace('/', '-')}_self_forming_thread_negative.step" \
+            if self.preset_box.get() not in ("Custom", SEPARATOR) \
+            else f"D{D:.3f}mm_self_forming_thread_negative.step"
         path = filedialog.asksaveasfilename(
             defaultextension=".step",
             initialfile=default_name,

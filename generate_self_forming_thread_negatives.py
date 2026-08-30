@@ -63,18 +63,51 @@ def make_negative(D, tip_clearance=None, valley_undercut=None,
                   thread_len=thread_len, length=length)
     return result, params
 
-SIZES = [1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0]
+INCH_TO_MM = 25.4
+
+# Standard ISO metric coarse-thread major diameters (fills in the gaps like
+# M7, M9, M11, M14... that a plain "common sizes" list tends to skip).
+METRIC_SIZES = [
+    ("M1", 1.0), ("M1.1", 1.1), ("M1.2", 1.2), ("M1.4", 1.4), ("M1.6", 1.6),
+    ("M1.8", 1.8), ("M2", 2.0), ("M2.2", 2.2), ("M2.5", 2.5), ("M3", 3.0),
+    ("M3.5", 3.5), ("M4", 4.0), ("M4.5", 4.5), ("M5", 5.0), ("M6", 6.0),
+    ("M7", 7.0), ("M8", 8.0), ("M9", 9.0), ("M10", 10.0), ("M11", 11.0),
+    ("M12", 12.0), ("M14", 14.0), ("M16", 16.0), ("M18", 18.0), ("M20", 20.0),
+]
+
+# Standard Unified Thread Standard (UTS/UNC-UNF, "imperial") major diameters.
+# NOTE: this tool's geometry only depends on major diameter D, not thread
+# pitch/TPI -- so e.g. "#10-24 UNC" and "#10-32 UNF" share the same major
+# diameter and would produce an IDENTICAL negative. Each entry below is
+# labeled with its most common UNC (coarse) designation; the D value is what
+# actually drives the geometry.
+IMPERIAL_SIZES = [
+    ("#0-80", 0.0600 * INCH_TO_MM),
+    ("#2-56", 0.0860 * INCH_TO_MM),
+    ("#4-40", 0.1120 * INCH_TO_MM),
+    ("#6-32", 0.1380 * INCH_TO_MM),
+    ("#8-32", 0.1640 * INCH_TO_MM),
+    ("#10-24", 0.1900 * INCH_TO_MM),
+    ("1/4-20", 0.2500 * INCH_TO_MM),
+    ("5/16-18", 0.3125 * INCH_TO_MM),
+    ("3/8-16", 0.3750 * INCH_TO_MM),
+    ("7/16-14", 0.4375 * INCH_TO_MM),
+    ("1/2-13", 0.5000 * INCH_TO_MM),
+]
+
+SIZES = METRIC_SIZES + IMPERIAL_SIZES
 
 if __name__ == "__main__":
     import os
     outdir = "/home/claude/out"
     os.makedirs(outdir, exist_ok=True)
     rows = []
-    for D in SIZES:
+    for label, D in SIZES:
         solid, p = make_negative(D)
-        label = f"M{D:g}"
-        fname = f"{outdir}/{label}_self_forming_thread_negative.step"
+        safe_label = label.replace("/", "-")
+        fname = f"{outdir}/{safe_label}_self_forming_thread_negative.step"
         solid.val().exportStep(fname)
         vol = solid.val().Volume()
         rows.append((label, p, vol, fname))
         print(label, p, "volume=", round(vol,3))
+
